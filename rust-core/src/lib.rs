@@ -1,7 +1,8 @@
-//! SwiftRemote native protocol core.
-//!
-//! This crate deliberately separates wire-format work from socket/TLS transport.
-//! Android TV Remote v2 uses protobuf messages prefixed by a varint length.
+
+// SwiftRemote native protocol core.
+//
+// This crate deliberately separates wire-format work from socket/TLS transport.
+// Android TV Remote v2 uses protobuf messages prefixed by a varint length.
 
 use thiserror::Error;
 
@@ -43,12 +44,21 @@ pub fn decode_delimited(input: &[u8]) -> Result<(&[u8], &[u8]), FrameError> {
         Err(ProtoError::VarintOverflow) => return Err(FrameError::LengthOverflow),
         Err(_) => return Err(FrameError::IncompleteLength),
     };
+
     let size = usize::try_from(length).map_err(|_| FrameError::LengthOverflow)?;
     let available = input.len().saturating_sub(prefix_len);
+
     if available < size {
-        return Err(FrameError::IncompleteFrame { expected: size, actual: available });
+        return Err(FrameError::IncompleteFrame {
+            expected: size,
+            actual: available,
+        });
     }
-    Ok((&input[prefix_len..prefix_len + size], &input[prefix_len + size..]))
+
+    Ok((
+        &input[prefix_len..prefix_len + size],
+        &input[prefix_len + size..],
+    ))
 }
 
 fn put_varint(mut n: u64, out: &mut Vec<u8>) {
@@ -61,16 +71,31 @@ fn put_varint(mut n: u64, out: &mut Vec<u8>) {
 
 fn read_varint(input: &[u8]) -> Result<(u64, usize), ProtoError> {
     let mut value = 0u64;
+
     for (i, byte) in input.iter().copied().take(10).enumerate() {
-        if i == 9 && byte > 1 { return Err(ProtoError::VarintOverflow); }
+        if i == 9 && byte > 1 {
+            return Err(ProtoError::VarintOverflow);
+        }
+
         value |= ((byte & 0x7f) as u64) << (i * 7);
-        if byte & 0x80 == 0 { return Ok((value, i + 1)); }
+
+        if byte & 0x80 == 0 {
+            return Ok((value, i + 1));
+        }
     }
-    if input.len() < 10 { Err(ProtoError::TruncatedField) } else { Err(ProtoError::VarintOverflow) }
+
+    if input.len() < 10 {
+        Err(ProtoError::TruncatedField)
+    } else {
+        Err(ProtoError::VarintOverflow)
+    }
 }
 
 fn put_tag(field: u32, wire: u8, out: &mut Vec<u8>) -> Result<(), ProtoError> {
-    if field == 0 { return Err(ProtoError::InvalidFieldNumber); }
+    if field == 0 {
+        return Err(ProtoError::InvalidFieldNumber);
+    }
+
     put_varint(((field as u64) << 3) | wire as u64, out);
     Ok(())
 }
@@ -94,11 +119,14 @@ pub fn encode_key_inject(key_code: u32, direction: u32) -> Result<Vec<u8>, Proto
     if key_code == 0 || !(1..=3).contains(&direction) {
         return Err(ProtoError::InvalidFieldNumber);
     }
+
     let mut key = Vec::with_capacity(12);
     put_uint(1, key_code as u64, &mut key)?;
     put_uint(2, direction as u64, &mut key)?;
+
     let mut message = Vec::with_capacity(key.len() + 8);
     put_bytes(10, &key, &mut message)?;
+
     Ok(encode_delimited(&message))
 }
 
@@ -106,11 +134,25 @@ pub fn encode_key_inject(key_code: u32, direction: u32) -> Result<Vec<u8>, Proto
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum TvKey {
-    Home = 3, Back = 4, DpadUp = 19, DpadDown = 20,
-    DpadLeft = 21, DpadRight = 22, DpadCenter = 23,
-    VolumeUp = 24, VolumeDown = 25, Power = 26, Menu = 82,
-    MediaPlayPause = 85, MediaStop = 86, MediaNext = 87, MediaPrevious = 88,
-    MediaRewind = 89, MediaFastForward = 90, Mute = 164, Wakeup = 224,
+    Home = 3,
+    Back = 4,
+    DpadUp = 19,
+    DpadDown = 20,
+    DpadLeft = 21,
+    DpadRight = 22,
+    DpadCenter = 23,
+    VolumeUp = 24,
+    VolumeDown = 25,
+    Power = 26,
+    Menu = 82,
+    MediaPlayPause = 85,
+    MediaStop = 86,
+    MediaNext = 87,
+    MediaPrevious = 88,
+    MediaRewind = 89,
+    MediaFastForward = 90,
+    Mute = 164,
+    Wakeup = 224,
 }
 
 #[no_mangle]
@@ -125,22 +167,30 @@ pub extern "system" fn Java_com_swiftremote_app_NativeCore_nativeVersion(
 
 #[no_mangle]
 pub extern "system" fn Java_com_swiftremote_app_NativeCore_nativeEncodeKeyInject(
-    mut env: jni::JNIEnv,
+    env: jni::JNIEnv,
     _class: jni::objects::JClass,
     key_code: jni::sys::jint,
     direction: jni::sys::jint,
 ) -> jni::sys::jbyteArray {
     let encoded = if key_code > 0 && direction > 0 {
         encode_key_inject(key_code as u32, direction as u32).ok()
-    } else { None };
+    } else {
+        None
+    };
+
     match encoded {
         Some(bytes) => {
             let array = match env.new_byte_array(bytes.len() as i32) {
                 Ok(a) => a,
                 Err(_) => return std::ptr::null_mut(),
             };
+
             let signed: Vec<i8> = bytes.into_iter().map(|b| b as i8).collect();
-            if env.set_byte_array_region(&array, 0, &signed).is_err() { return std::ptr::null_mut(); }
+
+            if env.set_byte_array_region(&array, 0, &signed).is_err() {
+                return std::ptr::null_mut();
+            }
+
             array.into_raw()
         }
         None => std::ptr::null_mut(),
@@ -156,40 +206,63 @@ mod tests {
         let payload = [0x08, 0x96, 0x01];
         let framed = encode_delimited(&payload);
         let (decoded, rest) = decode_delimited(&framed).unwrap();
+
         assert_eq!(decoded, payload);
         assert!(rest.is_empty());
     }
+
     #[test]
     fn supports_multi_byte_length() {
         let payload = vec![7u8; 300];
         let framed = encode_delimited(&payload);
+
         assert_eq!(decode_delimited(&framed).unwrap().0, payload);
     }
+
     #[test]
     fn detects_truncated_payload() {
-        assert!(matches!(decode_delimited(&[3, 1, 2]), Err(FrameError::IncompleteFrame { .. })));
+        assert!(matches!(
+            decode_delimited(&[3, 1, 2]),
+            Err(FrameError::IncompleteFrame { .. })
+        ));
     }
+
     #[test]
     fn encodes_dpad_up_key_press() {
         // Outer length=6, field 10 (bytes), inner {key_code=19,direction=3}.
-        assert_eq!(encode_key_inject(19, 3).unwrap(), vec![6, 0x52, 4, 0x08, 19, 0x10, 3]);
+        assert_eq!(
+            encode_key_inject(19, 3).unwrap(),
+            vec![6, 0x52, 4, 0x08, 19, 0x10, 3]
+        );
     }
+
     #[test]
     fn rejects_invalid_key_or_direction() {
         assert!(encode_key_inject(0, 3).is_err());
         assert!(encode_key_inject(19, 4).is_err());
     }
+
     #[test]
     fn encodes_key_down_and_key_up() {
-        assert_eq!(encode_key_inject(19, 1).unwrap(), vec![6, 0x52, 4, 0x08, 19, 0x10, 1]);
-        assert_eq!(encode_key_inject(19, 2).unwrap(), vec![6, 0x52, 4, 0x08, 19, 0x10, 2]);
+        assert_eq!(
+            encode_key_inject(19, 1).unwrap(),
+            vec![6, 0x52, 4, 0x08, 19, 0x10, 1]
+        );
+
+        assert_eq!(
+            encode_key_inject(19, 2).unwrap(),
+            vec![6, 0x52, 4, 0x08, 19, 0x10, 2]
+        );
     }
+
     #[test]
     fn decoder_preserves_following_frame() {
         let mut both = encode_delimited(&[1, 2]);
         both.extend(encode_delimited(&[3]));
+
         let (first, rest) = decode_delimited(&both).unwrap();
         let (second, tail) = decode_delimited(rest).unwrap();
+
         assert_eq!(first, &[1, 2]);
         assert_eq!(second, &[3]);
         assert!(tail.is_empty());
