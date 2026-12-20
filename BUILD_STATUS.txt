@@ -1,0 +1,30 @@
+SwiftRemote 0.4.0 build and verification status
+
+Completed in source:
+- Native Android TV Remote v2 voice search: KEYCODE_SEARCH (84), TV-issued voice session handshake, voice-begin acknowledgement, and streaming 16-bit mono 8 kHz PCM in 8 KB chunks; voice-end on release.
+- Runtime microphone permission handling and press-and-hold voice UI.
+- Bounded foreground automatic reconnect with exponential backoff (1, 2, 4, 8, 15 seconds, capped at eight attempts) and a user-visible enable/disable switch.
+- Manual disconnect and Bluetooth mode suppress pending Wi-Fi reconnect attempts.
+- Version bumped to 0.4.0.
+- GitHub Actions workflow runs Rust unit tests, Android unit tests, builds the Rust arm64-v8a library, and assembles the debug APK.
+- Added a protobuf unit test for the voice-payload envelope.
+
+Static checks performed in this environment:
+- Android manifest and resource XML parsed successfully.
+- GitHub Actions workflow YAML parsed successfully.
+- Kotlin source delimiter balance checked; kotlinc reported no syntax/parse diagnostics when invoked without Android/Compose dependencies.
+- ZIP archive integrity checked.
+
+Not verified here:
+- Full Android Gradle/Kotlin compilation: Android SDK and Gradle are not installed in this environment.
+- Rust cargo test and Android cross-compilation: Cargo/Rust toolchain is not installed in this environment.
+- Physical installation on OnePlus 8T.
+- Pairing, voice-search audio, and live remote operation against the Haier Matrix TV CE.
+- Bluetooth HID compatibility on this specific OxygenOS build.
+
+Voice feature limitations:
+- Native TV voice search depends on the TV advertising the VOICE feature and its Assistant/search service being available.
+- Microphone capture uses 8 kHz mono PCM; actual recognition behavior must be validated on the physical TV.
+
+Reconnect limitation:
+- Retries are foreground-only and bounded to eight attempts. They do not continue after the app is closed or force-stopped.
