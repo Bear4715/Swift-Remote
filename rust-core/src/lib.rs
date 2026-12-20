@@ -115,7 +115,7 @@ pub enum TvKey {
 
 #[no_mangle]
 pub extern "system" fn Java_com_swiftremote_app_NativeCore_nativeVersion(
-    mut env: jni::JNIEnv,
+    env: jni::JNIEnv,
     _class: jni::objects::JClass,
 ) -> jni::sys::jstring {
     env.new_string(concat!("SwiftRemote Rust core ", env!("CARGO_PKG_VERSION")))
